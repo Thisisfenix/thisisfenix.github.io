@@ -460,10 +460,20 @@
 
         <div class="dl-row">
           <div class="dl-info">
-            <strong>Android</strong>
-            <span id="meta-android">APK universal (arm64-v8a / x86_64)</span>
+            <strong>Android (64-bit)</strong>
+            <span id="meta-android">APK 64-bit (arm64-v8a) · Teléfonos modernos</span>
           </div>
           <a id="download-android" class="dl-btn" href="https://github.com/Thisisfenix/thisisfenix.github.io/releases/latest">
+            Ir al APK
+          </a>
+        </div>
+
+        <div class="dl-row">
+          <div class="dl-info">
+            <strong>Android (32-bit)</strong>
+            <span id="meta-android-32">APK 32-bit (armeabi-v7a) · Equipos antiguos o gama baja</span>
+          </div>
+          <a id="download-android-32" class="dl-btn" href="https://github.com/Thisisfenix/thisisfenix.github.io/releases/latest">
             Ir al APK
           </a>
         </div>
@@ -667,12 +677,27 @@
           const findAsset = (fn) => data.assets.find((a) => fn(a.name.toLowerCase()));
           const win = findAsset((n) => n.includes('_win') && n.endsWith('.zip'));
           const linux = findAsset((n) => n.includes('_linux') && n.endsWith('.zip'));
-          const android = findAsset((n) => n.endsWith('.apk'));
+          const isApk32 = (n) => n.endsWith('.apk') && (n.includes('32bit') || n.includes('arm32') || n.includes('armeabi'));
+          const android = findAsset((n) => n.endsWith('.apk') && (n.includes('64bit') || n.includes('arm64')))
+            || findAsset((n) => n.endsWith('.apk') && !isApk32(n));
+          const android32 = findAsset(isApk32);
           const legacy = findAsset((n) => n.includes('_latest'));
 
           bind('download-win', 'meta-win', win, 'Descargar .zip');
           bind('download-linux', 'meta-linux', linux, 'Descargar .zip');
           bind('download-android', 'meta-android', android, 'Descargar .apk');
+          if (android32) {
+            bind('download-android-32', 'meta-android-32', android32, 'Descargar .apk');
+          } else {
+            const btn32 = document.getElementById('download-android-32');
+            const meta32 = document.getElementById('meta-android-32');
+            if (btn32) {
+              btn32.href = '#';
+              btn32.classList.add('disabled');
+              btn32.textContent = 'No disponible';
+            }
+            if (meta32) meta32.textContent = 'APK 32-bit no incluido en esta release';
+          }
 
           if (legacy) {
             bind('download-legacy', 'meta-legacy', legacy, 'Descargar .zip');
