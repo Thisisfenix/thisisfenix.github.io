@@ -424,7 +424,7 @@
         <div class="intro-links">
           <a href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode" target="_blank" rel="noopener noreferrer">Código fuente</a>
           <a href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/issues" target="_blank" rel="noopener noreferrer">Reportar bug / PRs</a>
-          <a href="https://github.com/Thisisfenix/thisisfenix.github.io/releases" target="_blank" rel="noopener noreferrer">Todas las releases</a>
+          <a href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/releases" target="_blank" rel="noopener noreferrer">Todas las releases</a>
         </div>
       </div>
     </header>
@@ -443,7 +443,7 @@
             <strong>Windows (x64)</strong>
             <span id="meta-win">FunkyMakerPlayer_win.zip · Portable, no pide instalar .NET</span>
           </div>
-          <a id="download-win" class="dl-btn" href="https://github.com/Thisisfenix/thisisfenix.github.io/releases/latest/download/FunkyMakerPlayer_win.zip">
+          <a id="download-win" class="dl-btn" href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/releases/latest/download/FunkyMakerPlayer_win.zip">
             Descargar .zip
           </a>
         </div>
@@ -453,7 +453,7 @@
             <strong>Linux (x64)</strong>
             <span id="meta-linux">FunkyMakerPlayer_linux.zip · Incluye run.sh</span>
           </div>
-          <a id="download-linux" class="dl-btn" href="https://github.com/Thisisfenix/thisisfenix.github.io/releases/latest/download/FunkyMakerPlayer_linux.zip">
+          <a id="download-linux" class="dl-btn" href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/releases/latest/download/FunkyMakerPlayer_linux.zip">
             Descargar .zip
           </a>
         </div>
@@ -463,7 +463,7 @@
             <strong>Android (64-bit)</strong>
             <span id="meta-android">APK 64-bit (arm64-v8a) · Teléfonos modernos</span>
           </div>
-          <a id="download-android" class="dl-btn" href="https://github.com/Thisisfenix/thisisfenix.github.io/releases/latest">
+          <a id="download-android" class="dl-btn" href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/releases/latest">
             Ir al APK
           </a>
         </div>
@@ -473,7 +473,7 @@
             <strong>Android (32-bit)</strong>
             <span id="meta-android-32">APK 32-bit (armeabi-v7a) · Equipos antiguos o gama baja</span>
           </div>
-          <a id="download-android-32" class="dl-btn" href="https://github.com/Thisisfenix/thisisfenix.github.io/releases/latest">
+          <a id="download-android-32" class="dl-btn" href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/releases/latest">
             Ir al APK
           </a>
         </div>
@@ -582,7 +582,8 @@
 
   <script>
     (function () {
-      const repo = 'Thisisfenix/thisisfenix.github.io';
+      const repo = 'Thisisfenix/FunkyMakerPlayerSourceCode';
+      const legacyRepo = 'Thisisfenix/thisisfenix.github.io';
       const verEl = document.getElementById('release-version');
 
       const bind = (btnId, metaId, asset, label, extra) => {
@@ -621,13 +622,13 @@
 
       async function findLegacyInEarlyReleases() {
         try {
-          const response = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, {
+          const response = await fetch(`https://api.github.com/repos/${legacyRepo}/releases?per_page=100`, {
             headers: { Accept: 'application/vnd.github+json' }
           });
           if (!response.ok) {
             setLegacyUnavailable(
               '_latest.zip · Revisa los releases anteriores en GitHub',
-              `https://github.com/${repo}/releases`
+              `https://github.com/${legacyRepo}/releases`
             );
             return;
           }
@@ -636,7 +637,7 @@
           if (!Array.isArray(releases)) {
             setLegacyUnavailable(
               '_latest.zip · Revisa los releases anteriores en GitHub',
-              `https://github.com/${repo}/releases`
+              `https://github.com/${legacyRepo}/releases`
             );
             return;
           }
@@ -654,17 +655,34 @@
         } catch (e) {
           setLegacyUnavailable(
             '_latest.zip · Revisa los releases anteriores en GitHub',
-            `https://github.com/${repo}/releases`
+            `https://github.com/${legacyRepo}/releases`
           );
         }
       }
 
-      fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json' }
-      })
-        .then((r) => (r.ok ? r.json() : null))
+      async function fetchLatestRelease() {
+        const headers = { Accept: 'application/vnd.github+json' };
+        const results = await Promise.all(
+          [repo, legacyRepo].map(async (candidate) => {
+            try {
+              const r = await fetch(`https://api.github.com/repos/${candidate}/releases/latest`, { headers });
+              if (!r.ok) return null;
+              const data = await r.json();
+              return data && Array.isArray(data.assets) && data.assets.length ? data : null;
+            } catch (_) {
+              return null;
+            }
+          })
+        );
+        const valid = results.filter(Boolean);
+        if (!valid.length) return null;
+        valid.sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
+        return valid[0];
+      }
+
+      fetchLatestRelease()
         .then((data) => {
-          if (!data || !Array.isArray(data.assets) || !data.assets.length) {
+          if (!data) {
             findLegacyInEarlyReleases();
             return;
           }
