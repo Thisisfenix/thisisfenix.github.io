@@ -407,6 +407,7 @@
     <nav class="nav">
       <a href="../index.html">← Volver a FenixLaboratory</a>
       <div class="nav-right">
+        <a href="https://funkymakerplayer.pages.dev/" target="_blank" rel="noopener noreferrer">Jugar en Web</a>
         <a href="#descargas">Descargar</a>
         <a href="#creditos">Créditos</a>
         <a href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -425,6 +426,7 @@
           <a href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode" target="_blank" rel="noopener noreferrer">Código fuente</a>
           <a href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/issues" target="_blank" rel="noopener noreferrer">Reportar bug / PRs</a>
           <a href="https://github.com/Thisisfenix/FunkyMakerPlayerSourceCode/releases" target="_blank" rel="noopener noreferrer">Todas las releases</a>
+          <span id="weblite-egg" style="color:var(--muted);opacity:0.55;">· algo debería estar <a id="weblite-egg-link" href="https://funkymakerplayer.pages.dev/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline dotted;">aquí</a>... ¿o sí?</span>
         </div>
       </div>
     </header>
@@ -596,6 +598,29 @@
   </div>
 
   <script>
+    (function () {
+      const eggWrap = document.getElementById('weblite-egg');
+      const eggKey = 'fmp_weblite_found';
+      const revealWebLite = () => {
+        if (!eggWrap) return;
+        eggWrap.style.opacity = '1';
+        eggWrap.innerHTML = '· <a href="https://funkymakerplayer.pages.dev/" target="_blank" rel="noopener noreferrer" style="color:#00e1ff;font-weight:700;">▶ Jugar Web Lite</a>';
+      };
+      try {
+        if (localStorage.getItem(eggKey) === '1') {
+          revealWebLite();
+        } else {
+          const link = document.getElementById('weblite-egg-link');
+          if (link) {
+            link.addEventListener('click', () => {
+              try { localStorage.setItem(eggKey, '1'); } catch (_) { }
+              revealWebLite();
+            });
+          }
+        }
+      } catch (_) { }
+    })();
+
     (function () {
       const repo = 'Thisisfenix/FunkyMakerPlayerSourceCode';
       const legacyRepo = 'Thisisfenix/thisisfenix.github.io';
