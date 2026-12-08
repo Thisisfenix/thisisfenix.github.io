@@ -1,24 +1,51 @@
 {
   "proyecto": "FenixLaboratory",
-  "version": "3.0.1",
-  "lastUpdate": "2026-11-16",
+  "version": "3.0.2",
+  "lastUpdate": "2026-12-08",
   "autor": "ThisIsFenix",
   "repositorio": "https://github.com/thisisfenix/FenixLaboratory",
   "sitio_web": "https://thisisfenix.github.io/",
   "info_version_actual": {
-    "numero": "3.0.1",
-    "fecha": "2026-11-16",
+    "numero": "3.0.2",
+    "fecha": "2026-12-08",
     "tipo": "patch",
     "estado": "estable",
     "cambios_principales": [
-      "Rediseño minimalista y más humano de la página principal",
-      "Nuevo hero editorial y tarjetas unificadas",
-      "Extracción de scripts inline a Assets/js/page-views.js",
-      "Corrección de navegación entre Ranking, Créditos, Updates y secciones principales",
-      "Ajuste de tamaño automático en tarjetas (eliminado min-height fijo)"
+      "Página principal más personal y menos genérica",
+      "Versión, Créditos y Updates accesibles desde el navbar",
+      "Archive of Creation marcado como deprecated",
+      "Los repos de GitHub vuelven a mostrar su preview.png como banner",
+      "Varios bugs de puntos, navegación y paginación corregidos"
     ]
   },
   "updates": [
+    {
+      "version": "3.0.2",
+      "date": "2026-12-08",
+      "title": "Menos plantilla, más Fenix",
+      "type": "patch",
+      "features": [
+        "Hero nuevo: avatar, saludo y un párrafo en primera persona",
+        "Versión actual, Créditos y Updates ahora están arriba en el navbar",
+        "Los repos de GitHub vuelven a usar el preview.png de su carpeta principal como banner"
+      ],
+      "mejoras": [
+        "Se quitaron adornos de relleno: estadísticas del hero, collage repetido, mockup falso de FrameForge y etiquetas en cada tarjeta",
+        "Una sola tipografía del sistema (ya no se cargan Space Grotesk ni IBM Plex Mono)",
+        "FunkyMakerPlayer ya no usa el arte de FunkyMakerMobile",
+        "Archive of Creation marcado como deprecated",
+        "Textos de las tarjetas reescritos"
+      ],
+      "fixes": [
+        "La búsqueda de repos daba puntos en cada tecla; ahora cuenta una vez por búsqueda",
+        "Los clics del navbar se procesaban dos veces",
+        "El aviso de 'Ir al ranking' llamaba funciones que no existían",
+        "El mensaje 'No hay experimentos en esta categoría' se veía siempre",
+        "La paginación de repos ahora sube al inicio de la sección",
+        "Las tarjetas de tema responden a Enter y Espacio",
+        "Manifest con nombre y descripción actualizados"
+      ]
+    },
     {
       "version": "3.0.1",
       "date": "2026-11-16",

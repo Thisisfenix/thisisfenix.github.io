@@ -1,16 +1,120 @@
-// page-views.js — Vistas de subsecciones (Créditos, Updates, Leaderboard) y manejo de avatar
+// page-views.js — Sub-vistas (Créditos, Updates, Ranking) y utilidades de avatar
 (function () {
   'use strict';
 
-  let uploadedAvatarBase64 = null;
-
   const SUBVIEWS = new Set(['credits', 'updates', 'leaderboard']);
+  const DEFAULT_AVATAR = 'Assets/images/AnkushCat.png';
+
+  let isLoadingCredits = false;
+  let isLoadingUpdates = false;
+  let isLoadingLeaderboard = false;
+
+  // Sincronizado con event-listeners.js (que lee window.uploadedAvatarBase64)
+  window.uploadedAvatarBase64 = window.uploadedAvatarBase64 || null;
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeHref(url) {
+    if (!url || typeof url !== 'string') return '#';
+    try {
+      const parsed = new URL(url.trim(), window.location.origin);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return escapeHtml(parsed.href);
+      }
+    } catch {
+      // URL no válida
+    }
+    return '#';
+  }
+
+  function buildAutoAvatarUrl(name) {
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'User')}&background=272b30&color=ededed&size=128`;
+  }
+
+  function sanitizeAvatarUrl(url, fallbackName) {
+    if (typeof url === 'string') {
+      const trimmed = url.trim();
+      if (/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(trimmed)) {
+        return trimmed;
+      }
+      if (/^Assets\/[a-z0-9/_ .-]+\.(png|jpe?g|webp|gif|svg)$/i.test(trimmed)) {
+        return trimmed;
+      }
+      if (/^https?:\/\//i.test(trimmed)) {
+        try {
+          const parsed = new URL(trimmed);
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return parsed.href;
+          }
+        } catch {
+          // Usar fallback seguro
+        }
+      }
+    }
+    return fallbackName ? buildAutoAvatarUrl(fallbackName) : DEFAULT_AVATAR;
+  }
+
+  function bindAvatarFallbacks(root) {
+    if (!root) return;
+    root.querySelectorAll('img[data-avatar-fallback]').forEach((img) => {
+      img.addEventListener('error', function onError() {
+        img.removeEventListener('error', onError);
+        const fallback = img.getAttribute('data-avatar-fallback') || DEFAULT_AVATAR;
+        if (!img.src.endsWith(fallback)) {
+          img.src = fallback;
+        }
+      });
+    });
+  }
+
+  function formatDateES(dateStr) {
+    if (!dateStr) return 'Fecha no disponible';
+    const normalized = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? `${dateStr}T12:00:00` : dateStr;
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) return 'Fecha no disponible';
+    return parsed.toLocaleDateString('es-ES', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  }
+
+  function formatPoints(value) {
+    const num = Number(value) || 0;
+    return num.toLocaleString('es-ES');
+  }
+
+  function getCurrentUserId() {
+    if (typeof window.getUserId === 'function') {
+      return window.getUserId();
+    }
+    return localStorage.getItem('userId') || (window.Utils ? window.Utils.getUserId() : null);
+  }
+
+  function collapseNavIfOpen() {
+    if (typeof window.collapseMobileNavbar === 'function') {
+      window.collapseMobileNavbar();
+    }
+  }
 
   // Mostrar secciones principales y ocultar sub-vistas
   window.showMainSections = function (scrollToId) {
     document.querySelectorAll('.main-content > section').forEach((section) => {
       section.style.display = SUBVIEWS.has(section.id) ? 'none' : 'block';
     });
+
+    collapseNavIfOpen();
+
+    if (typeof window.setActiveNav === 'function') {
+      window.setActiveNav(scrollToId ? `#${scrollToId}` : '');
+    }
 
     if (scrollToId) {
       const target = document.getElementById(scrollToId);
@@ -27,16 +131,19 @@
       section.style.display = section.id === sectionId ? 'block' : 'none';
     });
 
-    const target = document.getElementById(sectionId);
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    collapseNavIfOpen();
+
+    if (typeof window.setActiveNav === 'function') {
+      window.setActiveNav(sectionId);
     }
-    return target;
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return document.getElementById(sectionId);
   }
 
   // Preview de avatar al subir archivo
   window.previewAvatar = function (input) {
-    const file = input.files[0];
+    const file = input?.files?.[0];
     if (!file) return;
 
     if (file.size > 500 * 1024) {
@@ -61,10 +168,10 @@
         const maxSize = 200;
 
         if (width > height && width > maxSize) {
-          height *= maxSize / width;
+          height = Math.round(height * (maxSize / width));
           width = maxSize;
         } else if (height > maxSize) {
-          width *= maxSize / height;
+          width = Math.round(width * (maxSize / height));
           height = maxSize;
         }
 
@@ -73,9 +180,9 @@
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
 
-        uploadedAvatarBase64 = canvas.toDataURL('image/jpeg', 0.7);
+        window.uploadedAvatarBase64 = canvas.toDataURL('image/jpeg', 0.72);
         const preview = document.getElementById('avatar-preview');
-        if (preview) preview.src = uploadedAvatarBase64;
+        if (preview) preview.src = window.uploadedAvatarBase64;
       };
       img.src = e.target.result;
     };
@@ -84,10 +191,14 @@
 
   window.updateAvatarPreview = function (name) {
     const urlInput = document.getElementById('avatar-url-input');
-    if (!uploadedAvatarBase64 && (!urlInput || !urlInput.value)) {
+    if (!window.uploadedAvatarBase64 && (!urlInput || !urlInput.value.trim())) {
       const preview = document.getElementById('avatar-preview');
       if (preview) {
-        preview.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'User')}&background=random&size=128`;
+        preview.onerror = () => {
+          preview.onerror = null;
+          preview.src = DEFAULT_AVATAR;
+        };
+        preview.src = name && name.trim() ? buildAutoAvatarUrl(name.trim()) : DEFAULT_AVATAR;
       }
     }
   };
@@ -95,8 +206,14 @@
   window.updateAvatarFromUrl = function (url) {
     if (url && url.trim()) {
       const preview = document.getElementById('avatar-preview');
-      if (preview) preview.src = url;
-      uploadedAvatarBase64 = null;
+      if (preview) {
+        preview.onerror = () => {
+          preview.onerror = null;
+          preview.src = DEFAULT_AVATAR;
+        };
+        preview.src = sanitizeAvatarUrl(url.trim());
+      }
+      window.uploadedAvatarBase64 = null;
     }
   };
 
@@ -105,21 +222,25 @@
     const fileInput = document.getElementById('avatar-file-input');
     const nameInput = document.getElementById('leaderboard-name-input');
     const preview = document.getElementById('avatar-preview');
-    const name = nameInput ? nameInput.value : '';
+    const name = nameInput ? nameInput.value.trim() : '';
 
     if (type === 'url') {
       if (urlInput) urlInput.style.display = 'block';
-      uploadedAvatarBase64 = null;
+      window.uploadedAvatarBase64 = null;
       if (fileInput) fileInput.value = '';
     } else if (type === 'auto') {
       if (urlInput) {
         urlInput.style.display = 'none';
         urlInput.value = '';
       }
-      uploadedAvatarBase64 = null;
+      window.uploadedAvatarBase64 = null;
       if (fileInput) fileInput.value = '';
       if (preview) {
-        preview.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'User')}&background=random&size=128`;
+        preview.onerror = () => {
+          preview.onerror = null;
+          preview.src = DEFAULT_AVATAR;
+        };
+        preview.src = buildAutoAvatarUrl(name || 'User');
       }
     } else {
       if (urlInput) urlInput.style.display = 'none';
@@ -135,210 +256,306 @@
   // Créditos
   window.showCredits = async function () {
     const creditsSection = openSubview('credits');
-    if (!creditsSection) return;
+    if (!creditsSection || creditsSection.dataset.loaded === 'true' || isLoadingCredits) return;
 
-    if (creditsSection.dataset.loaded !== 'true') {
-      await import('./json-display.js')
-        .then((module) => module.displayCredits('credits-content'))
-        .catch((error) => {
-          console.error('Error importando json-display:', error);
-          loadCreditsLegacy();
-        });
+    isLoadingCredits = true;
+    try {
+      const module = await import('./json-display.js');
+      await module.displayCredits('credits-content');
       creditsSection.dataset.loaded = 'true';
+    } catch (error) {
+      console.warn('Fallback a carga clásica de créditos:', error);
+      await loadCreditsLegacy();
+      creditsSection.dataset.loaded = 'true';
+    } finally {
+      isLoadingCredits = false;
     }
   };
 
   async function loadCreditsLegacy() {
+    const container = document.getElementById('credits-content');
+    if (!container) return;
+
     try {
       const response = await fetch('Assets/json/credits.json');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      const container = document.getElementById('credits-content');
-      if (!container) return;
-      container.innerHTML = '';
+
+      const parts = ['<div class="credits-stack">'];
 
       if (data.el_wey_que_hizo_esto) {
         const creator = data.el_wey_que_hizo_esto;
-        const card = document.createElement('div');
-        card.className = 'card mb-3';
-        card.innerHTML = `
-          <div class="card-body">
-            <h3 class="card-title mb-3"><i class="bi bi-code-slash me-2"></i>Creador</h3>
-            <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-              <img src="${creator.foto_perfil}" alt="${creator.quien_soy}" style="width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--primary); object-fit: cover;">
-              <div style="flex: 1; min-width: 200px;">
-                <h4 style="margin: 0 0 0.4rem 0;">${creator.quien_soy}</h4>
-                <p class="card-text" style="margin-bottom: 0.75rem;">${creator.descripcion_personal}</p>
-                <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                  ${Object.entries(creator.redes).map(([red, url]) => `
-                    <a href="${url}" target="_blank" rel="noopener" style="color: var(--primary); text-decoration: none; display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.9rem;">
-                      <i class="bi bi-${red === 'github' ? 'github' : red === 'twitter' ? 'twitter-x' : 'music-note'}"></i> ${red.charAt(0).toUpperCase() + red.slice(1)}
-                    </a>
-                  `).join('')}
+        const redes = creator.redes && typeof creator.redes === 'object' ? Object.entries(creator.redes) : [];
+        parts.push(`
+          <article class="card credit-card">
+            <div class="card-body">
+              <div class="credit-section-title">
+                <i class="bi bi-code-slash" aria-hidden="true"></i>
+                <span>Creador</span>
+              </div>
+              <div class="credit-person">
+                <img src="${escapeHtml(sanitizeAvatarUrl(creator.foto_perfil))}"
+                     data-avatar-fallback="${DEFAULT_AVATAR}"
+                     alt="${escapeHtml(creator.quien_soy || 'Creador')}"
+                     class="credit-avatar"
+                     loading="lazy"
+                     width="72"
+                     height="72">
+                <div class="credit-person-body">
+                  <h4 class="credit-name">${escapeHtml(creator.quien_soy)}</h4>
+                  <p class="card-text">${escapeHtml(creator.descripcion_personal)}</p>
+                  ${redes.length > 0 ? `
+                    <div class="credit-links">
+                      ${redes.map(([red, url]) => {
+                        const icon = red === 'github' ? 'bi-github' : red === 'twitter' ? 'bi-twitter-x' : 'bi-music-note-beamed';
+                        return `
+                          <a href="${safeHref(url)}" target="_blank" rel="noopener noreferrer" class="credit-link-pill">
+                            <i class="bi ${icon}" aria-hidden="true"></i>
+                            <span>${escapeHtml(red.charAt(0).toUpperCase() + red.slice(1))}</span>
+                          </a>
+                        `;
+                      }).join('')}
+                    </div>
+                  ` : ''}
                 </div>
               </div>
             </div>
-          </div>
-        `;
-        container.appendChild(card);
+          </article>
+        `);
       }
 
       if (data.creditos?.inspiracion) {
         const insp = data.creditos.inspiracion;
-        const card = document.createElement('div');
-        card.className = 'card mb-3';
-        card.innerHTML = `
-          <div class="card-body">
-            <h3 class="card-title mb-3"><i class="bi bi-lightbulb me-2"></i>Inspiración</h3>
-            <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-              <img src="${insp.imagen}" alt="${insp.autor}" style="width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--border-strong); object-fit: cover;">
-              <div style="flex: 1; min-width: 200px;">
-                <h4 style="margin: 0 0 0.4rem 0;">${insp.autor}</h4>
-                <p class="card-text" style="margin-bottom: 0.75rem;">${insp.texto}</p>
-                <a href="${insp.url}" target="_blank" rel="noopener" style="color: var(--primary); text-decoration: none; font-size: 0.9rem;">
-                  <i class="bi bi-link-45deg"></i> Funky Atlas
-                </a>
+        parts.push(`
+          <article class="card credit-card">
+            <div class="card-body">
+              <div class="credit-section-title">
+                <i class="bi bi-lightbulb" aria-hidden="true"></i>
+                <span>Inspiración</span>
+              </div>
+              <div class="credit-person">
+                <img src="${escapeHtml(sanitizeAvatarUrl(insp.imagen))}"
+                     data-avatar-fallback="${DEFAULT_AVATAR}"
+                     alt="${escapeHtml(insp.autor || 'Inspiración')}"
+                     class="credit-avatar"
+                     loading="lazy"
+                     width="72"
+                     height="72">
+                <div class="credit-person-body">
+                  <h4 class="credit-name">${escapeHtml(insp.autor)}</h4>
+                  <p class="card-text">${escapeHtml(insp.texto)}</p>
+                  ${insp.url ? `
+                    <div class="credit-links">
+                      <a href="${safeHref(insp.url)}" target="_blank" rel="noopener noreferrer" class="credit-link-pill">
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        <span>Funky Atlas</span>
+                      </a>
+                    </div>
+                  ` : ''}
+                </div>
               </div>
             </div>
-          </div>
-        `;
-        container.appendChild(card);
+          </article>
+        `);
+      }
+
+      if (data.creditos?.tecnologias) {
+        const tech = data.creditos.tecnologias;
+        const groups = [
+          { title: 'Frontend', items: Array.isArray(tech.frontend) ? tech.frontend : [] },
+          { title: 'Frameworks', items: Array.isArray(tech.frameworks) ? tech.frameworks : [] },
+          { title: 'APIs', items: Array.isArray(tech.apis) ? tech.apis : [] }
+        ].filter((g) => g.items.length > 0);
+
+        if (groups.length > 0) {
+          parts.push(`
+            <article class="card credit-card">
+              <div class="card-body">
+                <div class="credit-section-title">
+                  <i class="bi bi-tools" aria-hidden="true"></i>
+                  <span>Tecnologías</span>
+                </div>
+                <div class="credit-tech-grid">
+                  ${groups.map((group) => `
+                    <div class="credit-tech-group">
+                      <h4>${escapeHtml(group.title)}</h4>
+                      <ul class="credit-tech-list">
+                        ${group.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
+                      </ul>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </article>
+          `);
+        }
       }
 
       if (data.mensaje_final) {
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.innerHTML = `
-          <div class="card-body" style="text-align: center; padding: 1.5rem;">
-            <p class="card-text" style="margin: 0; color: var(--text-primary);">${data.mensaje_final}</p>
-          </div>
-        `;
-        container.appendChild(card);
+        parts.push(`
+          <article class="card credit-card credit-farewell">
+            <div class="card-body">
+              <p class="card-text">${escapeHtml(data.mensaje_final)}</p>
+            </div>
+          </article>
+        `);
       }
+
+      parts.push('</div>');
+      container.innerHTML = parts.join('');
+      bindAvatarFallbacks(container);
     } catch (error) {
       console.error('Error cargando créditos:', error);
-      const container = document.getElementById('credits-content');
-      if (container) {
-        container.innerHTML = `
-          <div class="card">
-            <div class="card-body" style="text-align: center; padding: 2rem;">
-              <i class="bi bi-exclamation-triangle" style="font-size: 1.75rem; color: var(--primary);"></i>
-              <p class="card-text mt-2 mb-0">No se pudieron cargar los créditos.</p>
-            </div>
-          </div>
-        `;
-      }
+      container.innerHTML = `
+        <div class="subview-state">
+          <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+          <p class="mt-2 mb-0">No se pudieron cargar los créditos.</p>
+        </div>
+      `;
     }
   }
 
   // Updates
   window.showUpdates = async function () {
     const updatesSection = openSubview('updates');
-    if (!updatesSection) return;
+    if (!updatesSection || updatesSection.dataset.loaded === 'true' || isLoadingUpdates) return;
 
-    if (updatesSection.dataset.loaded !== 'true') {
-      try {
-        const response = await fetch('Assets/json/updates.json');
-        const data = await response.json();
+    const container = document.getElementById('updates-content');
+    if (!container) return;
 
-        const container = document.getElementById('updates-content');
-        container.innerHTML = '';
+    isLoadingUpdates = true;
+    try {
+      const response = await fetch('Assets/json/updates.json');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
 
-        const toggleButton = document.createElement('button');
-        toggleButton.id = 'toggle-old-versions';
-        toggleButton.className = 'btn btn-outline-neon mb-4';
-        toggleButton.innerHTML = '<i class="bi bi-clock-history"></i> Mostrar versiones antiguas';
-        toggleButton.onclick = function () {
-          const oldVersions = document.querySelectorAll('.update-card.old-version');
-          const isHidden = oldVersions[0]?.style.display === 'none';
+      container.innerHTML = '';
 
-          oldVersions.forEach((card) => {
-            card.style.display = isHidden ? 'block' : 'none';
-          });
+      const sortedUpdates = Array.isArray(data.updates)
+        ? [...data.updates].sort((a, b) => new Date(b.fecha || b.date) - new Date(a.fecha || a.date))
+        : [];
 
-          this.innerHTML = isHidden
-            ? '<i class="bi bi-clock-history"></i> Ocultar versiones antiguas'
-            : '<i class="bi bi-clock-history"></i> Mostrar versiones antiguas';
-        };
-
-        container.appendChild(toggleButton);
-
-        const sortedUpdates = data.updates.sort((a, b) => {
-          return new Date(b.fecha || b.date) - new Date(a.fecha || a.date);
-        });
-
-        sortedUpdates.forEach((update, index) => {
-          const fecha = update.fecha || update.date;
-          const tipo = update.tipo || update.type;
-          const card = document.createElement('div');
-          card.className = 'card update-card mb-3';
-
-          if (index >= 3) {
-            card.classList.add('old-version');
-            card.style.display = 'none';
-          }
-
-          let contentHTML = '';
-          const sections = {
-            nuevo: { title: 'Nuevo' },
-            features: { title: 'Nuevo' },
-            mejoras: { title: 'Mejoras' },
-            correcciones: { title: 'Correcciones' },
-            fixes: { title: 'Correcciones' },
-            eliminado: { title: 'Eliminado' }
-          };
-
-          Object.entries(sections).forEach(([key, sec]) => {
-            if (update[key]?.length) {
-              contentHTML += `
-                <h5 style="font-size: 0.9rem; font-weight: 600; color: var(--text-primary); margin: 1.1rem 0 0.5rem;">${sec.title}</h5>
-                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); display: grid; gap: 0.3rem; font-size: 0.92rem;">
-                  ${update[key].map((item) => `<li>${item}</li>`).join('')}
-                </ul>
-              `;
-            }
-          });
-
-          card.innerHTML = `
-            <div class="card-body">
-              <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
-                <div>
-                  <h3 style="margin: 0; font-size: 1.15rem;">${update.version}</h3>
-                  <span style="color: var(--text-secondary); font-size: 0.85rem;">
-                    ${fecha ? new Date(fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'long', day: 'numeric' }) : 'Fecha no disponible'}
-                  </span>
-                </div>
-                <span class="lab-tag">${tipo || 'patch'}</span>
-              </div>
-              ${contentHTML}
-            </div>
-          `;
-
-          container.appendChild(card);
-        });
-
-        updatesSection.dataset.loaded = 'true';
-      } catch (error) {
-        console.error('Error cargando updates:', error);
-        document.getElementById('updates-content').innerHTML = `
-          <div class="card">
-            <div class="card-body" style="text-align: center; padding: 2rem;">
-              <i class="bi bi-exclamation-triangle" style="font-size: 1.75rem; color: var(--primary);"></i>
-              <p class="card-text mt-2 mb-0">No se pudieron cargar las actualizaciones.</p>
-            </div>
+      if (sortedUpdates.length === 0) {
+        container.innerHTML = `
+          <div class="subview-state">
+            <p class="mb-0">No hay actualizaciones registradas todavía.</p>
           </div>
         `;
+        updatesSection.dataset.loaded = 'true';
+        return;
       }
+
+      const oldCount = Math.max(0, sortedUpdates.length - 3);
+      if (oldCount > 0) {
+        const toolbar = document.createElement('div');
+        toolbar.className = 'updates-toolbar';
+
+        const countHint = document.createElement('span');
+        countHint.className = 'section-count';
+        countHint.textContent = `${sortedUpdates.length} versiones registradas`;
+
+        const toggleButton = document.createElement('button');
+        toggleButton.type = 'button';
+        toggleButton.id = 'toggle-old-versions';
+        toggleButton.className = 'btn btn-outline-neon btn-sm';
+        toggleButton.setAttribute('aria-expanded', 'false');
+        toggleButton.innerHTML = `<i class="bi bi-clock-history" aria-hidden="true"></i> Mostrar versiones antiguas (${oldCount})`;
+
+        toggleButton.addEventListener('click', () => {
+          const oldCards = container.querySelectorAll('.update-card.old-version');
+          const shouldShow = toggleButton.getAttribute('aria-expanded') !== 'true';
+
+          oldCards.forEach((card) => {
+            card.classList.toggle('is-hidden', !shouldShow);
+            card.hidden = !shouldShow;
+          });
+
+          toggleButton.setAttribute('aria-expanded', String(shouldShow));
+          toggleButton.innerHTML = shouldShow
+            ? '<i class="bi bi-clock-history" aria-hidden="true"></i> Ocultar versiones antiguas'
+            : `<i class="bi bi-clock-history" aria-hidden="true"></i> Mostrar versiones antiguas (${oldCount})`;
+        });
+
+        toolbar.appendChild(countHint);
+        toolbar.appendChild(toggleButton);
+        container.appendChild(toolbar);
+      }
+
+      const stack = document.createElement('div');
+      stack.className = 'updates-stack';
+
+      sortedUpdates.forEach((update, index) => {
+        const fecha = update.fecha || update.date;
+        const rawType = String(update.tipo || update.type || 'patch').toLowerCase();
+        const safeType = /^(major|minor|patch|hotfix)$/.test(rawType) ? rawType : 'patch';
+        const headingText = update.title ? `v${update.version} — ${update.title}` : `v${update.version}`;
+
+        const card = document.createElement('article');
+        card.className = 'card update-card';
+
+        if (index >= 3) {
+          card.classList.add('old-version', 'is-hidden');
+          card.hidden = true;
+        }
+
+        const groups = [
+          { title: 'Nuevo', items: [...(update.nuevo || []), ...(update.features || [])] },
+          { title: 'Mejoras', items: update.mejoras || [] },
+          { title: 'Correcciones', items: [...(update.correcciones || []), ...(update.fixes || [])] },
+          { title: 'Eliminado', items: update.eliminado || [] }
+        ].filter((g) => Array.isArray(g.items) && g.items.length > 0);
+
+        const groupsHtml = groups.map((group) => `
+          <div class="update-group">
+            <h4 class="update-group-title">${escapeHtml(group.title)}</h4>
+            <ul class="update-list">
+              ${group.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
+            </ul>
+          </div>
+        `).join('');
+
+        card.innerHTML = `
+          <div class="card-body">
+            <div class="update-card-head">
+              <div>
+                <h3 class="update-version">${escapeHtml(headingText)}</h3>
+                <span class="update-date">${escapeHtml(formatDateES(fecha))}</span>
+              </div>
+              <span class="lab-tag update-type type-${safeType}">${escapeHtml(rawType)}</span>
+            </div>
+            ${groupsHtml}
+          </div>
+        `;
+
+        stack.appendChild(card);
+      });
+
+      container.appendChild(stack);
+      updatesSection.dataset.loaded = 'true';
+    } catch (error) {
+      console.error('Error cargando updates:', error);
+      container.innerHTML = `
+        <div class="subview-state">
+          <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+          <p class="mt-2 mb-0">No se pudieron cargar las actualizaciones.</p>
+        </div>
+      `;
+    } finally {
+      isLoadingUpdates = false;
     }
   };
 
   // Leaderboard
   window.showLeaderboard = async function () {
     const leaderboardSection = openSubview('leaderboard');
-    if (!leaderboardSection) return;
+    if (!leaderboardSection || leaderboardSection.dataset.loaded === 'true' || isLoadingLeaderboard) return;
 
-    if (leaderboardSection.dataset.loaded !== 'true') {
+    isLoadingLeaderboard = true;
+    try {
       await window.loadLeaderboardPage();
       leaderboardSection.dataset.loaded = 'true';
+    } finally {
+      isLoadingLeaderboard = false;
     }
   };
 
@@ -349,28 +566,36 @@
     try {
       let leaderboardData = [];
 
-      if (window.firebasePoints && window.firebasePoints.getLeaderboard) {
+      if (window.firebasePoints && typeof window.firebasePoints.getLeaderboard === 'function') {
         try {
-          leaderboardData = await window.firebasePoints.getLeaderboard();
+          const remote = await window.firebasePoints.getLeaderboard();
+          if (Array.isArray(remote)) leaderboardData = remote;
         } catch (error) {
           console.warn('Error obteniendo leaderboard:', error);
         }
       }
 
       if (leaderboardData.length === 0) {
-        leaderboardData = JSON.parse(localStorage.getItem('fenix-global-leaderboard') || '[]');
+        try {
+          const localGlobal = JSON.parse(localStorage.getItem('fenix-global-leaderboard') || '[]');
+          const localLegacy = JSON.parse(localStorage.getItem('fenix-leaderboard') || '[]');
+          leaderboardData = localGlobal.length > 0 ? localGlobal : localLegacy;
+        } catch {
+          leaderboardData = [];
+        }
       }
 
       if (leaderboardData.length === 0) {
+        const hasName = Boolean(window.gameData?.leaderboardName);
         container.innerHTML = `
-          <div class="card">
-            <div class="card-body" style="text-align: center; padding: 2.5rem;">
-              <i class="bi bi-trophy" style="font-size: 2.5rem; color: var(--text-secondary);"></i>
-              <h3 class="mt-3 mb-2">Aún no hay registros</h3>
-              <p class="card-text mb-3">Sé el primero en registrar tu nombre en el ranking.</p>
-              ${!window.gameData?.leaderboardName ? `
-                <button onclick="showNamePanel()" class="btn btn-neon">
-                  <i class="bi bi-person-plus"></i> Registrar nombre
+          <div class="card lb-empty-card">
+            <div class="card-body">
+              <i class="bi bi-trophy" aria-hidden="true"></i>
+              <h3 class="card-title mt-3">Aún no hay registros</h3>
+              <p class="card-text">Sé el primero en registrar tu nombre en el ranking global.</p>
+              ${!hasName ? `
+                <button type="button" onclick="showNamePanel()" class="btn btn-neon">
+                  <i class="bi bi-person-plus" aria-hidden="true"></i> Registrar nombre
                 </button>
               ` : ''}
             </div>
@@ -379,139 +604,141 @@
         return;
       }
 
-      const currentUserId = window.Utils ? Utils.getUserId() : localStorage.getItem('userId');
-      const currentUserName = window.gameData?.leaderboardName;
+      const currentUserId = getCurrentUserId();
+      const currentUserName = window.gameData?.leaderboardName || localStorage.getItem('leaderboardName') || '';
       const currentUserPoints = window.gameData?.points || 0;
-      const currentUserAvatar = window.gameData?.avatar || '';
+      const currentUserAvatar = window.gameData?.avatar || localStorage.getItem('avatar') || '';
 
       let placeholderCounter = 1;
-      leaderboardData = leaderboardData.map((user) => {
-        if (!user.name || user.name.trim() === '') {
-          return { ...user, name: `Usuario ${placeholderCounter++}`, isPlaceholder: true };
-        }
-        return user;
+      const normalized = leaderboardData.map((user) => {
+        const rawName = typeof user.name === 'string' ? user.name.trim() : '';
+        return {
+          ...user,
+          name: rawName || `Usuario ${placeholderCounter++}`,
+          points: Number(user.points) || 0,
+          isPlaceholder: !rawName
+        };
       });
 
-      let html = '';
+      const parts = [];
 
+      // Banner del usuario actual
       if (!currentUserName) {
-        html += `
-          <div class="card mb-4">
-            <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+        parts.push(`
+          <div class="card lb-banner">
+            <div class="card-body lb-user-row">
               <div>
-                <h4 style="margin: 0 0 0.25rem; font-size: 1.05rem;">No estás en el ranking</h4>
-                <p class="card-text" style="margin: 0;">Registra tu nombre para guardar tus puntos en el leaderboard.</p>
+                <h3 class="card-title mb-1">No estás en el ranking</h3>
+                <p class="card-text mb-0">Registra tu nombre para guardar tus puntos en el ranking global.</p>
               </div>
-              <button onclick="showNamePanel()" class="btn btn-neon">
-                <i class="bi bi-person-plus"></i> Registrar nombre
+              <button type="button" onclick="showNamePanel()" class="btn btn-neon">
+                <i class="bi bi-person-plus" aria-hidden="true"></i> Registrar nombre
               </button>
             </div>
           </div>
-        `;
+        `);
       } else {
-        const userIndex = leaderboardData.findIndex((u) => u.userId === currentUserId || u.name === currentUserName);
+        const userIndex = normalized.findIndex((u) => (currentUserId && u.userId === currentUserId) || u.name === currentUserName);
         const position = userIndex + 1;
-        const avatar = currentUserAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUserName)}&background=random&size=128`;
+        const avatarSrc = sanitizeAvatarUrl(currentUserAvatar, currentUserName);
 
-        html += `
-          <div class="card mb-4" style="border-color: var(--primary) !important;">
-            <div class="card-body">
-              <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                <img src="${avatar}"
-                     onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(currentUserName)}&background=random&size=128'"
-                     style="width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--primary); object-fit: cover;"
-                     alt="${currentUserName}">
-                <div style="flex: 1; min-width: 160px;">
-                  <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <h4 style="margin: 0; font-size: 1.05rem;">${currentUserName}</h4>
+        parts.push(`
+          <div class="card lb-user-card">
+            <div class="card-body lb-user-row">
+              <div class="lb-user-identity">
+                <img src="${escapeHtml(avatarSrc)}"
+                     data-avatar-fallback="${DEFAULT_AVATAR}"
+                     class="lb-avatar"
+                     alt="${escapeHtml(currentUserName)}"
+                     loading="lazy"
+                     width="50"
+                     height="50">
+                <div class="lb-user-meta">
+                  <div class="lb-name-line">
+                    <h4 class="lb-name">${escapeHtml(currentUserName)}</h4>
                     ${position > 0 ? `<span class="lab-tag">#${position}</span>` : ''}
                   </div>
-                  <p style="color: var(--primary); font-weight: 600; margin: 0.2rem 0 0; font-size: 0.95rem;">
-                    ${currentUserPoints} pts
-                  </p>
+                  <div class="lb-points">${escapeHtml(formatPoints(currentUserPoints))} pts</div>
                 </div>
-                <button onclick="showNamePanel()" class="btn btn-outline-neon btn-sm" title="Editar perfil">
-                  <i class="bi bi-pencil"></i> Editar
-                </button>
               </div>
+              <button type="button" onclick="showNamePanel()" class="btn btn-outline-neon btn-sm" title="Editar perfil">
+                <i class="bi bi-pencil" aria-hidden="true"></i> Editar
+              </button>
             </div>
           </div>
-        `;
+        `);
       }
 
       // Top 3
-      const top3 = leaderboardData.slice(0, 3);
+      const top3 = normalized.slice(0, 3);
       if (top3.length > 0) {
-        html += `<div class="row g-3 mb-4">`;
+        parts.push('<div class="lb-podium-grid">');
         top3.forEach((user, idx) => {
-          const userName = user.name || 'Usuario';
-          const avatar = user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=random&size=128`;
           const rank = idx + 1;
-          const borderHighlight = rank === 1 ? 'var(--primary)' : 'var(--border-strong)';
+          const avatarSrc = sanitizeAvatarUrl(user.avatar, user.name);
+          const isMe = Boolean((currentUserId && user.userId === currentUserId) || (currentUserName && user.name === currentUserName));
 
-          html += `
-            <div class="col-md-4">
-              <div class="card h-100" style="border-color: ${borderHighlight} !important;">
-                <div class="card-body" style="display: flex; align-items: center; gap: 0.9rem;">
-                  <span style="font-family: 'IBM Plex Mono', monospace; font-size: 1.15rem; font-weight: 700; color: ${rank === 1 ? 'var(--primary)' : 'var(--text-secondary)'}; min-width: 28px;">#${rank}</span>
-                  <img src="${avatar}"
-                       onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=random&size=128'"
-                       style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 2px solid var(--border-subtle);"
-                       alt="${userName}">
-                  <div style="min-width: 0;">
-                    <h5 style="margin: 0; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${userName}</h5>
-                    <span style="color: var(--text-secondary); font-size: 0.85rem;">${user.points} pts</span>
-                  </div>
+          parts.push(`
+            <article class="card lb-podium-card rank-${rank}${isMe ? ' current-user' : ''}">
+              <div class="card-body">
+                <span class="lb-rank">#${rank}</span>
+                <img src="${escapeHtml(avatarSrc)}"
+                     data-avatar-fallback="${DEFAULT_AVATAR}"
+                     class="lb-avatar"
+                     alt="${escapeHtml(user.name)}"
+                     loading="lazy"
+                     width="50"
+                     height="50">
+                <div class="lb-user-meta">
+                  <h4 class="lb-name">${escapeHtml(user.name)}${isMe ? '<span class="lb-you-badge">(Tú)</span>' : ''}</h4>
+                  <div class="lb-points">${escapeHtml(formatPoints(user.points))} pts</div>
                 </div>
               </div>
-            </div>
-          `;
+            </article>
+          `);
         });
-        html += `</div>`;
+        parts.push('</div>');
       }
 
       // Resto del ranking
-      const rest = leaderboardData.slice(3);
+      const rest = normalized.slice(3);
       if (rest.length > 0) {
-        html += `<div class="d-grid gap-2">`;
+        parts.push('<div class="lb-list">');
         rest.forEach((user, idx) => {
           const position = idx + 4;
-          const userName = user.name || 'Usuario';
-          const avatar = user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=random&size=128`;
-          const isCurrentUser = user.userId === currentUserId || user.name === currentUserName;
+          const avatarSrc = sanitizeAvatarUrl(user.avatar, user.name);
+          const isMe = Boolean((currentUserId && user.userId === currentUserId) || (currentUserName && user.name === currentUserName));
 
-          html += `
-            <div class="card ${isCurrentUser ? 'current-user' : ''}" ${isCurrentUser ? 'style="border-color: var(--primary) !important;"' : ''}>
-              <div class="card-body" style="padding: 0.85rem 1.15rem;">
-                <div style="display: flex; align-items: center; gap: 0.85rem;">
-                  <span style="font-family: 'IBM Plex Mono', monospace; color: var(--text-secondary); min-width: 34px; font-size: 0.88rem;">#${position}</span>
-                  <img src="${avatar}"
-                       onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=random&size=128'"
-                       style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover;"
-                       alt="${userName}">
-                  <div style="flex: 1; min-width: 0;">
-                    <span style="font-weight: 500; font-size: 0.95rem;">
-                      ${userName} ${isCurrentUser ? '<span style="color: var(--primary); font-size: 0.82rem;">(Tú)</span>' : ''}
-                    </span>
-                  </div>
-                  <span style="font-family: 'IBM Plex Mono', monospace; font-size: 0.88rem; color: var(--text-secondary);">${user.points} pts</span>
+          parts.push(`
+            <article class="card lb-row-card${isMe ? ' current-user' : ''}">
+              <div class="card-body">
+                <span class="lb-rank">#${position}</span>
+                <img src="${escapeHtml(avatarSrc)}"
+                     data-avatar-fallback="${DEFAULT_AVATAR}"
+                     class="lb-avatar-sm"
+                     alt="${escapeHtml(user.name)}"
+                     loading="lazy"
+                     width="36"
+                     height="36">
+                <div class="lb-user-meta">
+                  <div class="lb-name">${escapeHtml(user.name)}${isMe ? '<span class="lb-you-badge">(Tú)</span>' : ''}</div>
                 </div>
+                <span class="lb-points">${escapeHtml(formatPoints(user.points))} pts</span>
               </div>
-            </div>
-          `;
+            </article>
+          `);
         });
-        html += `</div>`;
+        parts.push('</div>');
       }
 
-      container.innerHTML = html;
+      container.innerHTML = parts.join('');
+      bindAvatarFallbacks(container);
     } catch (error) {
       console.error('Error cargando leaderboard:', error);
       container.innerHTML = `
-        <div class="card">
-          <div class="card-body" style="text-align: center; padding: 2rem;">
-            <i class="bi bi-exclamation-triangle" style="font-size: 1.75rem; color: var(--primary);"></i>
-            <p class="card-text mt-2 mb-0">Error al cargar el ranking.</p>
-          </div>
+        <div class="subview-state">
+          <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+          <p class="mt-2 mb-0">Error al cargar el ranking.</p>
         </div>
       `;
     }

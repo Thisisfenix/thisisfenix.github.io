@@ -1,7 +1,7 @@
 {
-  "name": "FenixLaboratory v2.6.0",
+  "name": "FenixLaboratory",
   "short_name": "FenixLab",
-  "description": "Portfolio interactivo con juegos multijugador, guestbook artístico, sistema de logros y código refactorizado",
+  "description": "Juegos, herramientas web y experimentos personales hechos por Fenix.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#1a1a1a",

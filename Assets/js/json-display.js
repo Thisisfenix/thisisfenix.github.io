@@ -1,221 +1,279 @@
-// json-display.js - Visualizadores bonitos para Credits y Updates
+// json-display.js — Renderizado limpio de Créditos y Updates alineado con redesign.css
+
+const DEFAULT_AVATAR = 'Assets/images/AnkushCat.png';
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHref(url) {
+  if (!url || typeof url !== 'string') return '#';
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(trimmed, window.location.origin);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return escapeHtml(parsed.href);
+    }
+  } catch {
+    // URL inválida
+  }
+  return '#';
+}
+
+function safeImageSrc(url) {
+  if (!url || typeof url !== 'string') return DEFAULT_AVATAR;
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed) || /^Assets\//i.test(trimmed)) {
+    return escapeHtml(trimmed);
+  }
+  return DEFAULT_AVATAR;
+}
+
+function socialIconClass(network) {
+  const key = String(network || '').toLowerCase();
+  if (key === 'github') return 'bi-github';
+  if (key === 'twitter' || key === 'x') return 'bi-twitter-x';
+  if (key === 'tiktok') return 'bi-music-note-beamed';
+  return 'bi-link-45deg';
+}
+
+function formatDateES(dateStr) {
+  if (!dateStr) return 'Fecha no disponible';
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? `${dateStr}T12:00:00` : dateStr;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return 'Fecha no disponible';
+  return parsed.toLocaleDateString('es-ES', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+}
+
+function bindImageFallbacks(root) {
+  if (!root) return;
+  root.querySelectorAll('img[data-fallback]').forEach((img) => {
+    const fallbackSrc = img.getAttribute('data-fallback') || DEFAULT_AVATAR;
+    img.addEventListener('error', function onError() {
+      img.removeEventListener('error', onError);
+      if (!img.src.endsWith(fallbackSrc)) {
+        img.src = fallbackSrc;
+      }
+    });
+  });
+}
 
 export async function displayCredits(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
   try {
     const response = await fetch('Assets/json/credits.json');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const container = document.getElementById(containerId);
-    
-    if (!container) {
-      console.error('Container not found:', containerId);
-      return;
-    }
-    
-    let html = '';
-    
-    // Card del creador principal
+
+    const parts = ['<div class="credits-stack">'];
+
     if (data.el_wey_que_hizo_esto) {
       const creator = data.el_wey_que_hizo_esto;
-      html += `
-        <div class="card" style="margin-bottom: 2rem;">
+      const redesEntries = creator.redes && typeof creator.redes === 'object'
+        ? Object.entries(creator.redes)
+        : [];
+
+      parts.push(`
+        <article class="card credit-card">
           <div class="card-body">
-            <h3 style="color: var(--primary); margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
-              <i class="bi bi-code-slash"></i> Creador
-            </h3>
-            <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-              <img src="${creator.foto_perfil}" alt="${creator.quien_soy}" style="width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--primary);">
-              <div style="flex: 1; min-width: 200px;">
-                <h4 style="color: var(--text); margin: 0 0 0.5rem 0;">${creator.quien_soy}</h4>
-                <p style="color: var(--text-secondary); margin: 0 0 1rem 0;">${creator.descripcion_personal}</p>
-                <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                  ${Object.entries(creator.redes).map(([red, url]) => `
-                    <a href="${url}" target="_blank" style="color: var(--primary); text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem;">
-                      <i class="bi bi-${red === 'github' ? 'github' : red === 'twitter' ? 'twitter-x' : 'music-note'}"></i> ${red.charAt(0).toUpperCase() + red.slice(1)}
-                    </a>
-                  `).join('')}
-                </div>
+            <div class="credit-section-title">
+              <i class="bi bi-code-slash" aria-hidden="true"></i>
+              <span>Creador</span>
+            </div>
+            <div class="credit-person">
+              <img src="${safeImageSrc(creator.foto_perfil)}"
+                   data-fallback="${DEFAULT_AVATAR}"
+                   alt="${escapeHtml(creator.quien_soy || 'Creador')}"
+                   class="credit-avatar"
+                   loading="lazy"
+                   width="72"
+                   height="72">
+              <div class="credit-person-body">
+                <h4 class="credit-name">${escapeHtml(creator.quien_soy)}</h4>
+                <p class="card-text">${escapeHtml(creator.descripcion_personal)}</p>
+                ${redesEntries.length > 0 ? `
+                  <div class="credit-links">
+                    ${redesEntries.map(([red, url]) => `
+                      <a href="${safeHref(url)}" target="_blank" rel="noopener noreferrer" class="credit-link-pill">
+                        <i class="bi ${socialIconClass(red)}" aria-hidden="true"></i>
+                        <span>${escapeHtml(red.charAt(0).toUpperCase() + red.slice(1))}</span>
+                      </a>
+                    `).join('')}
+                  </div>
+                ` : ''}
               </div>
             </div>
           </div>
-        </div>
-      `;
+        </article>
+      `);
     }
-    
-    // Card de inspiración
+
     if (data.creditos?.inspiracion) {
       const insp = data.creditos.inspiracion;
-      html += `
-        <div class="card" style="margin-bottom: 2rem;">
+      parts.push(`
+        <article class="card credit-card">
           <div class="card-body">
-            <h3 style="color: var(--primary); margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
-              <i class="bi bi-lightbulb-fill"></i> Inspiración
-            </h3>
-            <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-              <img src="${insp.imagen}" alt="${insp.autor}" style="width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--primary);">
-              <div style="flex: 1; min-width: 200px;">
-                <h4 style="color: var(--text); margin: 0 0 0.5rem 0;">${insp.autor}</h4>
-                <p style="color: var(--text-secondary); margin: 0 0 1rem 0;">${insp.texto}</p>
-                <a href="${insp.url}" target="_blank" style="color: var(--primary); text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem;">
-                  <i class="bi bi-link-45deg"></i> Funky Atlas
-                </a>
+            <div class="credit-section-title">
+              <i class="bi bi-lightbulb" aria-hidden="true"></i>
+              <span>Inspiración</span>
+            </div>
+            <div class="credit-person">
+              <img src="${safeImageSrc(insp.imagen)}"
+                   data-fallback="${DEFAULT_AVATAR}"
+                   alt="${escapeHtml(insp.autor || 'Inspiración')}"
+                   class="credit-avatar"
+                   loading="lazy"
+                   width="72"
+                   height="72">
+              <div class="credit-person-body">
+                <h4 class="credit-name">${escapeHtml(insp.autor)}</h4>
+                <p class="card-text">${escapeHtml(insp.texto)}</p>
+                ${insp.url ? `
+                  <div class="credit-links">
+                    <a href="${safeHref(insp.url)}" target="_blank" rel="noopener noreferrer" class="credit-link-pill">
+                      <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                      <span>Funky Atlas</span>
+                    </a>
+                  </div>
+                ` : ''}
               </div>
             </div>
           </div>
-        </div>
-      `;
+        </article>
+      `);
     }
-    
-    // Card de tecnologías
+
     if (data.creditos?.tecnologias) {
       const tech = data.creditos.tecnologias;
-      html += `
-        <div class="card" style="margin-bottom: 2rem;">
-          <div class="card-body">
-            <h3 style="color: var(--primary); margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
-              <i class="bi bi-tools"></i> Tecnologías
-            </h3>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
-              ${tech.frontend ? `
-                <div style="padding: 1rem; background: rgba(var(--primary-rgb), 0.1); border-left: 3px solid var(--primary); border-radius: 8px;">
-                  <h4 style="color: var(--text); margin: 0 0 0.5rem 0;">Frontend</h4>
-                  <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary);">
-                    ${tech.frontend.map(item => `<li>${item}</li>`).join('')}
-                  </ul>
-                </div>
-              ` : ''}
-              ${tech.frameworks ? `
-                <div style="padding: 1rem; background: rgba(var(--primary-rgb), 0.1); border-left: 3px solid var(--primary); border-radius: 8px;">
-                  <h4 style="color: var(--text); margin: 0 0 0.5rem 0;">Frameworks</h4>
-                  <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary);">
-                    ${tech.frameworks.map(item => `<li>${item}</li>`).join('')}
-                  </ul>
-                </div>
-              ` : ''}
-              ${tech.apis ? `
-                <div style="padding: 1rem; background: rgba(var(--primary-rgb), 0.1); border-left: 3px solid var(--primary); border-radius: 8px;">
-                  <h4 style="color: var(--text); margin: 0 0 0.5rem 0;">APIs</h4>
-                  <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary);">
-                    ${tech.apis.map(item => `<li>${item}</li>`).join('')}
-                  </ul>
-                </div>
-              ` : ''}
+      const groups = [
+        { title: 'Frontend', items: Array.isArray(tech.frontend) ? tech.frontend : [] },
+        { title: 'Frameworks', items: Array.isArray(tech.frameworks) ? tech.frameworks : [] },
+        { title: 'APIs', items: Array.isArray(tech.apis) ? tech.apis : [] }
+      ];
+
+      const platformItems = [tech.hosting, tech.pwa, tech.fuentes].filter(Boolean);
+      if (platformItems.length > 0) {
+        groups.push({ title: 'Plataforma', items: platformItems });
+      }
+
+      const validGroups = groups.filter((g) => g.items.length > 0);
+      if (validGroups.length > 0) {
+        parts.push(`
+          <article class="card credit-card">
+            <div class="card-body">
+              <div class="credit-section-title">
+                <i class="bi bi-tools" aria-hidden="true"></i>
+                <span>Tecnologías</span>
+              </div>
+              <div class="credit-tech-grid">
+                ${validGroups.map((group) => `
+                  <div class="credit-tech-group">
+                    <h4>${escapeHtml(group.title)}</h4>
+                    <ul class="credit-tech-list">
+                      ${group.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
+                    </ul>
+                  </div>
+                `).join('')}
+              </div>
             </div>
-          </div>
-        </div>
-      `;
+          </article>
+        `);
+      }
     }
-    
-    // Card de mensaje final
+
     if (data.mensaje_final) {
-      html += `
-        <div class="card" style="margin-bottom: 2rem;">
-          <div class="card-body" style="text-align: center; padding: 2rem;">
-            <i class="bi bi-emoji-smile" style="font-size: 2rem; color: var(--primary);"></i>
-            <p style="margin-top: 1rem; color: var(--text);">${data.mensaje_final}</p>
+      parts.push(`
+        <article class="card credit-card credit-farewell">
+          <div class="card-body">
+            <p class="card-text">${escapeHtml(data.mensaje_final)}</p>
           </div>
-        </div>
-      `;
+        </article>
+      `);
     }
-    
-    container.innerHTML = html;
-    
+
+    parts.push('</div>');
+    container.innerHTML = parts.join('');
+    bindImageFallbacks(container);
   } catch (error) {
     console.error('Error cargando créditos:', error);
-    document.getElementById(containerId).innerHTML = `
-      <div class="card">
-        <div class="card-body" style="text-align: center;">
-          <i class="bi bi-exclamation-triangle" style="font-size: 2rem; color: var(--primary);"></i>
-          <p style="margin-top: 1rem;">Error al cargar créditos</p>
-        </div>
+    container.innerHTML = `
+      <div class="subview-state">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <p class="mt-2 mb-0">No se pudieron cargar los créditos.</p>
       </div>
     `;
   }
 }
 
 export async function displayUpdates(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
   try {
     const response = await fetch('Assets/json/updates.json');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const container = document.getElementById(containerId);
-    
-    if (!container) {
-      console.error('Container not found:', containerId);
-      return;
-    }
-    
-    let html = '';
-    
-    // Info de versión actual
-    if (data.version || data.lastUpdate) {
-      html += `
-        <div class="card" style="margin-bottom: 2rem; background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.2), rgba(var(--primary-rgb), 0.05));">
-          <div class="card-body" style="text-align: center;">
-            <h2 style="color: var(--primary); margin: 0 0 0.5rem 0;">Versión ${data.version}</h2>
-            <p style="color: var(--text-secondary); margin: 0;">Última actualización: ${new Date(data.lastUpdate).toLocaleDateString('es-ES', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
-          </div>
-        </div>
-      `;
-    }
-    
-    // Updates (historial)
-    if (data.updates && data.updates.length > 0) {
-      const sortedUpdates = [...data.updates].sort((a, b) => new Date(b.date) - new Date(a.date));
-      
-      sortedUpdates.forEach((update, index) => {
-        const typeColors = {
-          'major': 'linear-gradient(135deg, #8b5cf6, #ec4899)',
-          'minor': 'linear-gradient(135deg, #3b82f6, #06b6d4)',
-          'patch': 'linear-gradient(135deg, #10b981, #059669)',
-          'hotfix': 'linear-gradient(135deg, #f59e0b, #ef4444)'
-        };
-        
-        html += `
-          <div class="card" style="margin-bottom: 2rem;">
-            <div class="card-body">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-                <div>
-                  <h3 style="color: var(--primary); margin: 0;">${update.version}${update.title ? ` - ${update.title}` : ''}</h3>
-                  <p style="color: var(--text-secondary); margin: 0.25rem 0 0 0; font-size: 0.9rem;">
-                    ${new Date(update.date).toLocaleDateString('es-ES', { year: 'numeric', month: 'long', day: 'numeric' })}
-                  </p>
-                </div>
-                <span style="background: ${typeColors[update.type] || typeColors.patch}; color: white; padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.85rem; font-weight: bold; text-transform: uppercase;">
-                  ${update.type}
-                </span>
+
+    const updates = Array.isArray(data.updates) ? [...data.updates] : [];
+    updates.sort((a, b) => new Date(b.fecha || b.date) - new Date(a.fecha || a.date));
+
+    const parts = ['<div class="updates-stack">'];
+
+    updates.forEach((update) => {
+      const fecha = update.fecha || update.date;
+      const tipo = String(update.tipo || update.type || 'patch').toLowerCase();
+      const safeType = /^(major|minor|patch|hotfix)$/.test(tipo) ? tipo : 'patch';
+      const titleText = update.title ? `${update.version} — ${update.title}` : update.version;
+
+      const groups = [
+        { title: 'Nuevo', items: [...(update.nuevo || []), ...(update.features || [])] },
+        { title: 'Mejoras', items: update.mejoras || [] },
+        { title: 'Correcciones', items: [...(update.correcciones || []), ...(update.fixes || [])] },
+        { title: 'Eliminado', items: update.eliminado || [] }
+      ].filter((g) => Array.isArray(g.items) && g.items.length > 0);
+
+      parts.push(`
+        <article class="card update-card">
+          <div class="card-body">
+            <div class="update-card-head">
+              <div>
+                <h3 class="update-version">${escapeHtml(titleText)}</h3>
+                <span class="update-date">${escapeHtml(formatDateES(fecha))}</span>
               </div>
-              
-              ${update.features && update.features.length > 0 ? `
-                <h4 style="color: var(--primary); margin: 1.5rem 0 0.75rem 0;">✨ Novedades</h4>
-                <ul style="list-style: none; padding: 0; display: grid; gap: 0.5rem;">
-                  ${update.features.map(feature => `
-                    <li style="padding: 0.75rem 1rem; background: rgba(var(--primary-rgb), 0.1); border-left: 3px solid var(--primary); border-radius: 8px;">
-                      ${feature}
-                    </li>
-                  `).join('')}
-                </ul>
-              ` : ''}
-              
-              ${update.que_significa ? `
-                <p style="margin-top: 1rem; padding: 1rem; background: rgba(var(--primary-rgb), 0.05); border-radius: 8px; font-style: italic;">
-                  💡 ${update.que_significa}
-                </p>
-              ` : ''}
+              <span class="lab-tag update-type type-${safeType}">${escapeHtml(tipo)}</span>
             </div>
+            ${groups.map((group) => `
+              <div class="update-group">
+                <h4 class="update-group-title">${escapeHtml(group.title)}</h4>
+                <ul class="update-list">
+                  ${group.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
+                </ul>
+              </div>
+            `).join('')}
           </div>
-        `;
-      });
-    }
-    
-    container.innerHTML = html;
-    
+        </article>
+      `);
+    });
+
+    parts.push('</div>');
+    container.innerHTML = parts.join('');
   } catch (error) {
     console.error('Error cargando updates:', error);
-    document.getElementById(containerId).innerHTML = `
-      <div class="card">
-        <div class="card-body" style="text-align: center;">
-          <i class="bi bi-exclamation-triangle" style="font-size: 2rem; color: var(--primary);"></i>
-          <p style="margin-top: 1rem;">Error al cargar actualizaciones</p>
-        </div>
+    container.innerHTML = `
+      <div class="subview-state">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <p class="mt-2 mb-0">No se pudieron cargar las actualizaciones.</p>
       </div>
     `;
   }

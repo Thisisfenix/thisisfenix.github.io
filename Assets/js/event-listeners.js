@@ -5,7 +5,6 @@
   document.addEventListener('DOMContentLoaded', () => {
     setupFilterListeners();
     setupSearchListeners();
-    setupNavigationAnimations();
     setupAvatarPreview();
     setupSpecialButtons();
     setupStatsDropdown();
@@ -66,13 +65,18 @@
     const sortSelect = document.getElementById('sort-select');
 
     if (searchInput) {
+      let searchTimer = null;
       searchInput.addEventListener('input', (e) => {
         if (window.searchRepos) {
           searchRepos(e.target.value);
         }
-        if (e.target.value.length > 2) {
-          if (window.trackSearch) trackSearch();
-          if (window.updateChallenge) updateChallenge('use-search');
+        // Contar la búsqueda una sola vez cuando el usuario deja de escribir
+        clearTimeout(searchTimer);
+        const value = e.target.value.trim();
+        if (value.length > 2) {
+          searchTimer = setTimeout(() => {
+            if (window.trackSearch) trackSearch();
+          }, 800);
         }
       });
     }
@@ -87,50 +91,6 @@
         }
       });
     }
-  }
-
-  // Animaciones de navegación
-  function setupNavigationAnimations() {
-    document.querySelectorAll('.nav-link').forEach(link => {
-      const excludedIds = ['theme-panel-btn', 'credits-btn', 'updates-btn', 'achievements-btn', 'experimentos-btn', 'plushie-btn', 'cupid-btn'];
-      
-      if (!excludedIds.includes(link.id)) {
-        link.addEventListener('click', (e) => {
-          const target = e.target.closest('.nav-link');
-          const href = target.getAttribute('href');
-          
-          // Solo interceptar si es un enlace con href válido
-          if (href && href.startsWith('#') && href !== '#') {
-            e.preventDefault();
-            
-            // Verificar si el elemento existe en el main-content
-            const targetElement = document.querySelector(href);
-            if (targetElement) {
-              // Si el elemento está en main-content, asegurarse de que esté visible
-              const mainContent = document.getElementById('main-content');
-              if (mainContent && mainContent.contains(targetElement)) {
-                // Mostrar main-content si está oculto
-                if (mainContent.classList.contains('hidden')) {
-                  if (window.uiManager) {
-                    window.uiManager.showMainContent();
-                  }
-                }
-              }
-              
-              // Animación y scroll
-              target.style.transform = 'scale(0.95)';
-              target.style.textShadow = '0 0 15px var(--primary)';
-              
-              setTimeout(() => {
-                target.style.transform = '';
-                target.style.textShadow = '';
-                targetElement.scrollIntoView({ behavior: 'smooth' });
-              }, 150);
-            }
-          }
-        });
-      }
-    });
   }
 
   // Preview de avatar
@@ -169,7 +129,7 @@
 
   // Funciones globales necesarias
   window.showNamePanel = function() {
-    const modal = new bootstrap.Modal(document.getElementById('name-panel'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('name-panel'));
     modal.show();
   };
 
@@ -224,7 +184,7 @@
     window.uploadedAvatarBase64 = null;
     
     // Refrescar leaderboard si está abierto
-    if (document.getElementById('leaderboard').style.display === 'block') {
+    if (document.getElementById('leaderboard')?.style.display === 'block') {
       setTimeout(() => {
         document.getElementById('leaderboard').dataset.loaded = 'false';
         showLeaderboard();
@@ -243,7 +203,7 @@
         msg.style.cssText = 'position:fixed;bottom:20px;right:20px;background:var(--bg-dark);border:2px solid var(--primary);padding:1rem;border-radius:8px;z-index:9999;max-width:300px;box-shadow:0 4px 12px rgba(0,0,0,0.5);';
         msg.innerHTML = `
           <p style="margin:0 0 0.5rem;color:var(--text-primary);font-size:0.85rem;">💡 ¿Quieres registrarte después?</p>
-          <button onclick="showAchievements();toggleAchievementsView('leaderboard');this.parentElement.remove()" class="btn btn-outline-neon" style="width:100%;font-size:0.75rem;padding:0.4rem;">🏆 Ir a Leaderboard</button>
+          <button onclick="showLeaderboard();this.parentElement.remove()" class="btn btn-outline-neon" style="width:100%;font-size:0.75rem;padding:0.4rem;">Ir al ranking</button>
           <button onclick="this.parentElement.remove()" style="background:transparent;border:none;color:var(--text-secondary);font-size:0.7rem;width:100%;margin-top:0.25rem;cursor:pointer;">Cerrar</button>
         `;
         document.body.appendChild(msg);
